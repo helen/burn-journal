@@ -61,12 +61,6 @@
         margin: 0;
       }
 
-      label {
-        display: block;
-        margin-bottom: 0.7rem;
-        font-size: 1.125rem;
-      }
-
       textarea {
         display: block;
         width: 100%;
@@ -78,9 +72,10 @@
         background: transparent;
         color: inherit;
         font: inherit;
-        font-size: clamp(1.125rem, 3.7vw, 1.3rem);
+        font-size: 0.875rem;
         line-height: 1.8;
-        resize: vertical;
+        resize: none;
+        overflow: hidden;
       }
 
       textarea::placeholder {
@@ -89,8 +84,7 @@
       }
 
       textarea:focus-visible {
-        outline: 3px solid #185abc;
-        outline-offset: 0.4rem;
+        box-shadow: -0.75rem 0 0 #fbfaf6, calc(-0.75rem - 2px) 0 0 #185abc;
       }
 
       .entry-time {
@@ -130,7 +124,7 @@
 
       .entry p {
         margin: 0;
-        font-size: clamp(1.0625rem, 3.5vw, 1.2rem);
+        font-size: 0.875rem;
         line-height: 1.8;
         overflow-wrap: anywhere;
         white-space: pre-wrap;
@@ -156,8 +150,7 @@
 
       <section class="writing-area" aria-label="Write an entry">
         <p class="entry-time" id="entry-time" hidden></p>
-        <label for="entry-editor">Your journal</label>
-        <textarea id="entry-editor" rows="8" placeholder="Begin wherever you are." spellcheck="true"></textarea>
+        <textarea id="entry-editor" aria-label="Your journal" rows="8" placeholder="Begin wherever you are." spellcheck="true"></textarea>
         <p class="save-status" id="save-status" role="status" aria-live="polite" aria-atomic="true"></p>
         <p class="privacy-note" id="privacy-note">Saved only in this browser. Entries gently fade over 3 days and are deleted after 7.</p>
       </section>
@@ -283,6 +276,12 @@
         function render(now = Date.now()) {
           updateEntryTime();
           renderEntries(now);
+          resizeEditor();
+        }
+
+        function resizeEditor() {
+          editor.style.height = "auto";
+          editor.style.height = `${editor.scrollHeight}px`;
         }
 
         function removeExpiredEntries(now) {
@@ -354,6 +353,7 @@
         });
 
         window.addEventListener("focus", refresh);
+        window.addEventListener("resize", resizeEditor);
         document.addEventListener("visibilitychange", () => {
           if (!document.hidden) refresh();
         });
