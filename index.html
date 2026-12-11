@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fbfaf6">
+    <meta name="description" content="A quiet journal that stays in your browser and lets old entries fade.">
+    <title>Burn Journal</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Georgia, "Times New Roman", serif;
+        color: #27241f;
+        background: #fbfaf6;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 0 clamp(1.25rem, 5vw, 3rem);
+      }
+
+      .page {
+        width: min(100%, 42rem);
+        margin: 0 auto;
+        padding: clamp(2.5rem, 9vh, 5.5rem) 0 3rem;
+      }
+
+      header {
+        margin-bottom: clamp(2.5rem, 8vh, 4.5rem);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 8vw, 2.75rem);
+        font-weight: 400;
+        letter-spacing: -0.045em;
+      }
+
+      .intro,
+      .privacy-note,
+      .save-status,
+      .entry-time {
+        color: #514d46;
+        font-family: system-ui, sans-serif;
+        font-size: 0.875rem;
+        line-height: 1.6;
+      }
+
+      .intro {
+        margin: 0.65rem 0 0;
+      }
+
+      .writing-area {
+        margin: 0;
+      }
+
+      label {
+        display: block;
+        margin-bottom: 0.7rem;
+        font-size: 1.125rem;
+      }
+
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: clamp(15rem, 42vh, 25rem);
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        outline: none;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: clamp(1.125rem, 3.7vw, 1.3rem);
+        line-height: 1.8;
+        resize: vertical;
+      }
+
+      textarea::placeholder {
+        color: #666158;
+        opacity: 1;
+      }
+
+      textarea:focus-visible {
+        outline: 3px solid #185abc;
+        outline-offset: 0.4rem;
+      }
+
+      .entry-time {
+        margin: 0 0 1rem;
+        font-size: 0.8125rem;
+      }
+
+      .privacy-note {
+        margin: 1rem 0 0;
+        padding-top: 1rem;
+        border-top: 1px solid #d5d0c5;
+      }
+
+      .save-status {
+        min-height: 1.6em;
+        margin: 0.4rem 0 0;
+      }
+
+      .entries {
+        margin-top: clamp(3rem, 9vh, 5rem);
+      }
+
+      .entry {
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid #d5d0c5;
+        color: var(--entry-ink, #27241f);
+      }
+
+      .entry h2 {
+        margin: 0 0 0.7rem;
+        font-family: system-ui, sans-serif;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        line-height: 1.6;
+      }
+
+      .entry p {
+        margin: 0;
+        font-size: clamp(1.0625rem, 3.5vw, 1.2rem);
+        line-height: 1.8;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .entry {
+          transition: color 1s linear;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <h1>Burn Journal</h1>
+        <p class="intro">A little space to let things go.</p>
+      </header>
+
+      <section class="writing-area" aria-label="Write an entry">
+        <p class="entry-time" id="entry-time" hidden></p>
+        <label for="entry-editor">Your journal</label>
+        <textarea id="entry-editor" rows="8" placeholder="Begin wherever you are." spellcheck="true"></textarea>
+        <p class="save-status" id="save-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="privacy-note" id="privacy-note">Saved only in this browser. Entries gently fade over 3 days and are deleted after 7.</p>
+      </section>
+
+      <section class="entries" id="entries" aria-label="Earlier entries" hidden></section>
+    </main>
+
+    <script>
+      (() => {
+        "use strict";
+
+        const STORAGE_KEY = "burn-journal.entries.v1";
+        const INACTIVITY_MS = 4 * 60 * 60 * 1000;
+        const FADE_MS = 3 * 24 * 60 * 60 * 1000;
+        const EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+        const editor = document.querySelector("#entry-editor");
+        const entryTime = document.querySelector("#entry-time");
+        const entriesRegion = document.querySelector("#entries");
+        const saveStatus = document.querySelector("#save-status");
+        const dateFormatter = new Intl.DateTimeFormat(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short"
+        });
+        let storageAvailable = true;
+        let activeEntry;
+        let entries = loadEntries();
+
+        function loadEntries() {
+          try {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if (!stored) return [];
+            const parsed = JSON.parse(stored);
+            if (!Array.isArray(parsed)) return [];
+
+            const now = Date.now();
+            return parsed
+              .filter((entry) =>
+                entry &&
+                typeof entry.id === "string" &&
+                typeof entry.text === "string" &&
+                Number.isFinite(entry.createdAt) &&
+                Number.isFinite(entry.lastActivity)
+              )
+              .map((entry) => ({
+                id: entry.id,
+                text: entry.text,
+                createdAt: Math.min(entry.createdAt, now),
+                lastActivity: Math.min(entry.lastActivity, now)
+              }));
+          } catch {
+            storageAvailable = false;
+            return [];
+          }
+        }
+
+        function saveEntries() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+            storageAvailable = true;
+            saveStatus.textContent = "Saved in this browser.";
+          } catch {
+            storageAvailable = false;
+            saveStatus.textContent = "This entry could not be saved in this browser.";
+          }
+        }
+
+        function getActiveEntry(now) {
+          const latest = entries[entries.length - 1];
+          return latest && now - latest.lastActivity < INACTIVITY_MS ? latest : null;
+        }
+
+        function updateEntryTime() {
+          entryTime.replaceChildren();
+          if (!activeEntry) {
+            entryTime.hidden = true;
+            return;
+          }
+
+          const time = document.createElement("time");
+          time.dateTime = new Date(activeEntry.createdAt).toISOString();
+          time.textContent = `Entry · ${dateFormatter.format(activeEntry.createdAt)}`;
+          entryTime.append(time);
+          entryTime.hidden = false;
+        }
+
+        function fadedColor(createdAt, now) {
+          const progress = Math.min(1, Math.max(0, (now - createdAt) / FADE_MS));
+          const start = [39, 36, 31];
+          const end = [102, 97, 88];
+          const channels = start.map((value, index) =>
+            Math.round(value + (end[index] - value) * progress)
+          );
+          return `rgb(${channels.join(" ")})`;
+        }
+
+        function renderEntries(now) {
+          const fragment = document.createDocumentFragment();
+          const pastEntries = entries
+            .filter((entry) => !activeEntry || entry.id !== activeEntry.id)
+            .sort((a, b) => b.createdAt - a.createdAt);
+
+          for (const entry of pastEntries) {
+            const article = document.createElement("article");
+            article.className = "entry";
+            article.style.setProperty("--entry-ink", fadedColor(entry.createdAt, now));
+
+            const heading = document.createElement("h2");
+            const time = document.createElement("time");
+            time.dateTime = new Date(entry.createdAt).toISOString();
+            time.textContent = dateFormatter.format(entry.createdAt);
+            heading.append(time);
+
+            const text = document.createElement("p");
+            text.textContent = entry.text;
+            article.append(heading, text);
+            fragment.append(article);
+          }
+
+          entriesRegion.replaceChildren(fragment);
+          entriesRegion.hidden = pastEntries.length === 0;
+        }
+
+        function render(now = Date.now()) {
+          updateEntryTime();
+          renderEntries(now);
+        }
+
+        function removeExpiredEntries(now) {
+          const remaining = entries.filter((entry) => now - entry.createdAt < EXPIRY_MS);
+          if (remaining.length === entries.length) return;
+
+          entries = remaining;
+          if (activeEntry && !entries.includes(activeEntry)) {
+            activeEntry = null;
+            editor.value = "";
+          }
+          saveEntries();
+          render(now);
+        }
+
+        function expireIdleEntry(now) {
+          if (!activeEntry || now - activeEntry.lastActivity < INACTIVITY_MS) return;
+          activeEntry = null;
+          editor.value = "";
+          render(now);
+        }
+
+        function refresh() {
+          const now = Date.now();
+          removeExpiredEntries(now);
+          expireIdleEntry(now);
+          render(now);
+        }
+
+        function newEntryId(now) {
+          return `${now}-${Math.random().toString(36).slice(2)}`;
+        }
+
+        const now = Date.now();
+        removeExpiredEntries(now);
+        activeEntry = getActiveEntry(now);
+        if (activeEntry) editor.value = activeEntry.text;
+        if (!storageAvailable) {
+          saveStatus.textContent = "Storage is unavailable; entries may not be saved.";
+        }
+        render(now);
+
+        editor.addEventListener("beforeinput", () => {
+          const now = Date.now();
+          removeExpiredEntries(now);
+          expireIdleEntry(now);
+        });
+
+        editor.addEventListener("input", () => {
+          const now = Date.now();
+          expireIdleEntry(now);
+
+          if (!activeEntry) {
+            activeEntry = {
+              id: newEntryId(now),
+              text: editor.value,
+              createdAt: now,
+              lastActivity: now
+            };
+            entries.push(activeEntry);
+          } else {
+            activeEntry.text = editor.value;
+            activeEntry.lastActivity = now;
+          }
+
+          removeExpiredEntries(now);
+          saveEntries();
+          render(now);
+        });
+
+        window.addEventListener("focus", refresh);
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden) refresh();
+        });
+        window.setInterval(refresh, 60 * 1000);
+      })();
+    </script>
+  </body>
+</html>
