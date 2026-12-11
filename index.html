@@ -6,6 +6,9 @@
     <meta name="theme-color" content="#fbfaf6">
     <meta name="description" content="A quiet journal that stays in your browser and lets old entries fade.">
     <title>Burn Journal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Mono&family=Work+Sans&display=swap">
     <style>
       :root {
         color-scheme: light;
@@ -26,21 +29,37 @@
         padding: 0 clamp(1.25rem, 5vw, 3rem);
       }
 
+      header::after {
+        content: "";
+        position: absolute;
+        inset: 100% 0 auto;
+        height: clamp(6rem, 22vh, 11rem);
+        background: linear-gradient(#fbfaf6, rgb(251 250 246 / 0));
+        opacity: var(--top-fade, 0);
+        pointer-events: none;
+      }
+
       .page {
         width: min(100%, 42rem);
         margin: 0 auto;
-        padding: clamp(2.5rem, 9vh, 5.5rem) 0 3rem;
+        padding: calc(clamp(2.5rem, 9vh, 5.5rem) - 1rem) 0 3rem;
       }
 
       header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
         margin-bottom: clamp(2.5rem, 8vh, 4.5rem);
+        padding: 1rem 0;
+        background: #fbfaf6;
       }
 
       h1 {
         margin: 0;
+        font-family: "Space Mono", monospace;
         font-size: clamp(2rem, 8vw, 2.75rem);
         font-weight: 400;
-        letter-spacing: -0.045em;
+        letter-spacing: -0.02em;
       }
 
       .intro,
@@ -64,7 +83,7 @@
       textarea {
         display: block;
         width: 100%;
-        min-height: clamp(15rem, 42vh, 25rem);
+        min-height: clamp(12rem, 34vh, 20rem);
         padding: 0;
         border: 0;
         border-radius: 0;
@@ -72,7 +91,8 @@
         background: transparent;
         color: inherit;
         font: inherit;
-        font-size: 0.875rem;
+        font-family: "Work Sans", sans-serif;
+        font-size: 0.9375rem;
         line-height: 1.8;
         resize: none;
         overflow: hidden;
@@ -89,6 +109,7 @@
 
       .entry-time {
         margin: 0 0 1rem;
+        font-family: "Space Mono", monospace;
         font-size: 0.8125rem;
       }
 
@@ -96,6 +117,7 @@
         margin: 1rem 0 0;
         padding-top: 1rem;
         border-top: 1px solid #d5d0c5;
+        font-style: italic;
       }
 
       .save-status {
@@ -104,19 +126,19 @@
       }
 
       .entries {
-        margin-top: clamp(3rem, 9vh, 5rem);
+        margin-bottom: clamp(3rem, 9vh, 5rem);
       }
 
       .entry {
-        margin-top: 2rem;
-        padding-top: 1.5rem;
-        border-top: 1px solid #d5d0c5;
+        margin-bottom: 2rem;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid #d5d0c5;
         color: var(--entry-ink, #27241f);
       }
 
       .entry h2 {
         margin: 0 0 0.7rem;
-        font-family: system-ui, sans-serif;
+        font-family: "Space Mono", monospace;
         font-size: 0.8125rem;
         font-weight: 400;
         line-height: 1.6;
@@ -124,7 +146,8 @@
 
       .entry p {
         margin: 0;
-        font-size: 0.875rem;
+        font-family: "Work Sans", sans-serif;
+        font-size: 0.9375rem;
         line-height: 1.8;
         overflow-wrap: anywhere;
         white-space: pre-wrap;
@@ -148,14 +171,14 @@
         <p class="intro">A little space to let things go.</p>
       </header>
 
+      <section class="entries" id="entries" aria-label="Earlier entries" hidden></section>
+
       <section class="writing-area" aria-label="Write an entry">
-        <p class="entry-time" id="entry-time" hidden></p>
-        <textarea id="entry-editor" aria-label="Your journal" rows="8" placeholder="Begin wherever you are." spellcheck="true"></textarea>
+        <p class="entry-time" id="entry-time"></p>
+        <textarea id="entry-editor" aria-label="Your journal" rows="8" placeholder="What do you want to let go?" spellcheck="true"></textarea>
         <p class="save-status" id="save-status" role="status" aria-live="polite" aria-atomic="true"></p>
         <p class="privacy-note" id="privacy-note">Saved only in this browser. Entries gently fade over 3 days and are deleted after 7.</p>
       </section>
-
-      <section class="entries" id="entries" aria-label="Earlier entries" hidden></section>
     </main>
 
     <script>
@@ -223,17 +246,15 @@
         }
 
         function updateEntryTime() {
-          entryTime.replaceChildren();
           if (!activeEntry) {
-            entryTime.hidden = true;
+            entryTime.textContent = "New Entry";
             return;
           }
 
           const time = document.createElement("time");
           time.dateTime = new Date(activeEntry.createdAt).toISOString();
-          time.textContent = `Entry · ${dateFormatter.format(activeEntry.createdAt)}`;
-          entryTime.append(time);
-          entryTime.hidden = false;
+          time.textContent = dateFormatter.format(activeEntry.createdAt);
+          entryTime.replaceChildren("Current Entry · ", time);
         }
 
         function fadedColor(createdAt, now) {
@@ -250,7 +271,7 @@
           const fragment = document.createDocumentFragment();
           const pastEntries = entries
             .filter((entry) => !activeEntry || entry.id !== activeEntry.id)
-            .sort((a, b) => b.createdAt - a.createdAt);
+            .sort((a, b) => a.createdAt - b.createdAt);
 
           for (const entry of pastEntries) {
             const article = document.createElement("article");
@@ -323,6 +344,21 @@
           saveStatus.textContent = "Storage is unavailable; entries may not be saved.";
         }
         render(now);
+        history.scrollRestoration = "manual";
+        document.fonts.ready.then(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+        });
+
+        function updateTopFade() {
+          document.body.style.setProperty("--top-fade", Math.min(1, window.scrollY / 96));
+        }
+        updateTopFade();
+        window.addEventListener("scroll", updateTopFade, { passive: true });
+
+        const header = document.querySelector("header");
+        new ResizeObserver(() => {
+          document.documentElement.style.scrollPaddingTop = `${header.offsetHeight}px`;
+        }).observe(header);
 
         editor.addEventListener("beforeinput", () => {
           const now = Date.now();
