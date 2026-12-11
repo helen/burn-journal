@@ -14,3 +14,8 @@ data also clears the journal.
 
 To host it on GitHub Pages, publish the repository's root directory. Open
 `index.html` in a modern browser for local use.
+
+On HTTPS (or localhost), you can add Burn Journal to your home screen. After
+the first visit, it also opens offline; fonts fall back to those on your device.
+Installed apps may have separate browser storage, so existing entries may not
+appear there. Clearing site data removes both offline access and the journal.
