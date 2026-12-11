@@ -76,6 +76,20 @@
         margin: 0.65rem 0 0;
       }
 
+      [contenteditable] {
+        cursor: text;
+      }
+
+      [contenteditable]:hover {
+        text-decoration: underline dotted;
+        text-underline-offset: 0.2em;
+      }
+
+      [contenteditable]:focus-visible {
+        outline: 2px solid #185abc;
+        outline-offset: 4px;
+      }
+
       .writing-area {
         margin: 0;
       }
@@ -167,8 +181,8 @@
   <body>
     <main class="page">
       <header>
-        <h1>Burn Journal</h1>
-        <p class="intro">A little space to let things go.</p>
+        <h1><span id="journal-title" contenteditable="plaintext-only" role="textbox" aria-label="Journal title" title="Click to edit">Burn Journal</span></h1>
+        <p class="intro"><span id="journal-description" contenteditable="plaintext-only" role="textbox" aria-label="Journal description" title="Click to edit">A little space to let things go.</span></p>
       </header>
 
       <section class="entries" id="entries" aria-label="Earlier entries" hidden></section>
@@ -200,6 +214,35 @@
         let storageAvailable = true;
         let activeEntry;
         let entries = loadEntries();
+
+        for (const id of ["journal-title", "journal-description"]) {
+          const field = document.getElementById(id);
+          const defaultText = field.textContent;
+          const key = `burn-journal.${id}.v1`;
+          try {
+            const stored = localStorage.getItem(key);
+            if (stored && stored.trim()) field.textContent = stored;
+          } catch {
+            storageAvailable = false;
+          }
+
+          function saveField() {
+            try {
+              localStorage.setItem(key, field.textContent);
+              saveStatus.textContent = "Saved in this browser.";
+            } catch {
+              saveStatus.textContent = "This change could not be saved in this browser.";
+            }
+          }
+
+          field.addEventListener("input", saveField);
+          field.addEventListener("blur", () => {
+            if (!field.textContent.trim()) {
+              field.textContent = defaultText;
+              saveField();
+            }
+          });
+        }
 
         function loadEntries() {
           try {
